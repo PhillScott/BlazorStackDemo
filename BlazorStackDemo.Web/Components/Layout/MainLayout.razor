@@ -1,0 +1,91 @@
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle" aria-label="Show navigation" />
+
+    <aside class="app-sidebar">
+        <a class="brand-lockup" href="/" aria-label="Blazor Stack Demo home">
+            <span class="brand-mark">BS</span>
+            <span class="brand-name">
+                <strong>Blazor Stack</strong>
+                <small>Engineering workspace</small>
+            </span>
+        </a>
+
+        <NavMenu />
+
+        <div class="sidebar-status">
+            <span class="status-indicator"></span>
+            <div>
+                <strong>Demo environment</strong>
+                <small>Sample data only</small>
+            </div>
+        </div>
+    </aside>
+
+    <div class="app-workspace">
+        <header class="app-header">
+            <label for="sidebar-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation">
+                <MudIcon Icon="@Icons.Material.Filled.Menu" />
+            </label>
+            <div class="header-context">
+                <span>WORKSPACE</span>
+                <strong>Engineering Operations</strong>
+            </div>
+            <div class="header-right">
+                <span class="environment-label"><span class="status-indicator"></span> DEMO</span>
+                <AuthorizeView>
+                    <Authorized>
+                        <a class="account-link account-user" href="Account/Manage">
+                            <span class="account-avatar">@Initials(context.User.Identity?.Name)</span>
+                            <span>@context.User.Identity?.Name</span>
+                        </a>
+                        <form action="Account/Logout" method="post">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="ReturnUrl" value="/" />
+                            <button class="account-link logout-link" type="submit">Sign out</button>
+                        </form>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="account-link account-login" href="Account/Login">Sign in</a>
+                        <a class="account-link account-create" href="Account/Register">Create account</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </header>
+
+        <main class="app-main">
+            @Body
+        </main>
+
+        <footer class="app-footer">
+            <span>Blazor Stack Demo</span>
+            <span>Fictional support and development data</span>
+        </footer>
+    </div>
+    <label for="sidebar-toggle" class="sidebar-backdrop" aria-label="Close navigation"></label>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">×</span>
+</div>
+
+@code {
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "DU";
+        }
+
+        var parts = name.Split([' ', '@', '.'], StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(parts.Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    }
+}

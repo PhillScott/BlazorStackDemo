@@ -1,0 +1,20 @@
+#blazor-error-ui {
+    color-scheme: light only;
+    background: #fff7db;
+    bottom: 0;
+    box-shadow: 0 -1px 5px rgba(27, 38, 59, .12);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: .8rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: .75rem;
+    top: .65rem;
+}

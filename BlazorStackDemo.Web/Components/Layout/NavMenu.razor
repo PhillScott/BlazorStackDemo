@@ -1,0 +1,23 @@
+<nav class="demo-navigation" aria-label="Main navigation">
+    <span class="nav-section-label">Workspace</span>
+    <NavLink href="/" Match="NavLinkMatch.All" class="side-link">
+        <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Small" />
+        <span>Overview</span>
+    </NavLink>
+
+    <span class="nav-section-label">Delivery</span>
+    <NavLink href="/tickets" Match="NavLinkMatch.Prefix" class="side-link">
+        <MudIcon Icon="@Icons.Material.Filled.SupportAgent" Size="Size.Small" />
+        <span>Support tickets</span>
+    </NavLink>
+    <NavLink href="/backlog" Match="NavLinkMatch.All" class="side-link">
+        <MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Small" />
+        <span>Development backlog</span>
+    </NavLink>
+
+    <span class="nav-section-label">Insights</span>
+    <NavLink href="/analytics" Match="NavLinkMatch.All" class="side-link">
+        <MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Small" />
+        <span>Analytics</span>
+    </NavLink>
+</nav>

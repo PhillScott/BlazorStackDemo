@@ -1,0 +1,183 @@
+@page "/backlog"
+@rendermode InteractiveServer
+@using BlazorStackDemo.Core.Entities
+@using BlazorStackDemo.Core.Interfaces
+@inject IDevelopmentTaskOperations DevelopmentTaskOperations
+@inject ILogger<Backlog> Logger
+
+<PageTitle>Development backlog</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="workspace-content">
+    <header class="page-heading">
+        <div>
+            <MudText Typo="Typo.overline" Class="eyebrow">DELIVERY · ENGINEERING</MudText>
+            <MudText Typo="Typo.h3" HtmlTag="h1" Class="page-title">Development backlog</MudText>
+            <MudText Typo="Typo.body1" Class="page-subtitle">A sample view of planned engineering work across active projects.</MudText>
+        </div>
+        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Sprint 24 · Demo</MudChip>
+    </header>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <section class="mini-metric-grid" aria-label="Backlog summary">
+        <article class="mini-metric-card">
+            <span class="mini-metric-icon metric-icon-blue"><MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Small" /></span>
+            <div><span>Total tasks</span><strong>@_tasks.Count</strong></div>
+        </article>
+        <article class="mini-metric-card">
+            <span class="mini-metric-icon metric-icon-purple"><MudIcon Icon="@Icons.Material.Filled.HourglassTop" Size="Size.Small" /></span>
+            <div><span>In progress</span><strong>@_tasks.Count(task => task.Status == "In progress")</strong></div>
+        </article>
+        <article class="mini-metric-card">
+            <span class="mini-metric-icon metric-icon-green"><MudIcon Icon="@Icons.Material.Filled.Timelapse" Size="Size.Small" /></span>
+            <div><span>Remaining estimate</span><strong>@_tasks.Where(task => task.Status != "Done").Sum(task => task.StoryPoints) <small>pts</small></strong></div>
+        </article>
+    </section>
+
+    <MudPaper Class="dashboard-panel" Elevation="0">
+        <div class="panel-heading backlog-toolbar">
+            <div>
+                <MudText Typo="Typo.h5" HtmlTag="h2">Sprint work</MudText>
+                <MudText Typo="Typo.body2" Class="muted-text">Filter tasks by status or search across keys, projects and owners.</MudText>
+            </div>
+            <div class="backlog-filters">
+                <MudTextField T="string"
+                              Label="Search backlog"
+                              Value="_searchTerm"
+                              ValueChanged="SearchChangedAsync"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Class="backlog-search" />
+                <MudSelect T="string" Label="Status" Value="_statusFilter" ValueChanged="StatusChanged" Variant="Variant.Outlined" Class="status-filter">
+                    <MudSelectItem T="string" Value="@("All")">All statuses</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("To do")">To do</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("In progress")">In progress</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("In review")">In review</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("Done")">Done</MudSelectItem>
+                </MudSelect>
+            </div>
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="loading-state"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><span>Loading backlog…</span></div>
+        }
+        else if (FilteredTasks.Count == 0)
+        {
+            <div class="empty-state">
+                <MudIcon Icon="@Icons.Material.Outlined.Assignment" Size="Size.Large" />
+                <MudText Typo="Typo.h6">No tasks match these filters</MudText>
+                <MudText Typo="Typo.body2">Try another search or status.</MudText>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data-table backlog-table">
+                    <thead>
+                        <tr>
+                            <th>Key</th>
+                            <th>Task</th>
+                            <th>Project</th>
+                            <th>Assignee</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                            <th>Estimate</th>
+                            <th>Due date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var task in FilteredTasks)
+                        {
+                            <tr>
+                                <td><span class="reference">@task.Key</span></td>
+                                <td class="table-primary-text">@task.Title</td>
+                                <td>@task.Project</td>
+                                <td><span class="assignee-cell"><span class="assignee-avatar">@Initials(task.Assignee)</span>@task.Assignee</span></td>
+                                <td><span class="status-pill @StatusClass(task.Status)">@task.Status</span></td>
+                                <td><span class="priority-label @PriorityClass(task.Priority)">@task.Priority</span></td>
+                                <td>@task.StoryPoints pts</td>
+                                <td>@task.DueDate.ToString("dd MMM yyyy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <div class="table-footer">
+            <span>Showing @FilteredTasks.Count of @_tasks.Count tasks</span>
+            <span>Updated from the demo backlog</span>
+        </div>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private List<DevelopmentTask> _tasks = [];
+    private string _searchTerm = string.Empty;
+    private string _statusFilter = "All";
+    private string? _error;
+    private bool _isLoading;
+
+    private List<DevelopmentTask> FilteredTasks => _statusFilter == "All"
+        ? _tasks
+        : _tasks.Where(task => task.Status == _statusFilter).ToList();
+
+    protected override Task OnInitializedAsync() => LoadTasksAsync();
+
+    private async Task SearchChangedAsync(string value)
+    {
+        _searchTerm = value;
+        await LoadTasksAsync();
+    }
+
+    private Task StatusChanged(string value)
+    {
+        _statusFilter = value;
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadTasksAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _tasks = (await DevelopmentTaskOperations.GetBacklogAsync(_searchTerm)).ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load the development backlog.");
+            _error = "The development backlog could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "To do" => "status-neutral",
+        "In progress" => "status-progress",
+        "In review" => "status-review",
+        "Done" => "status-resolved",
+        _ => "status-neutral"
+    };
+
+    private static string PriorityClass(TaskPriority priority) => priority switch
+    {
+        TaskPriority.Urgent => "priority-urgent",
+        TaskPriority.High => "priority-high",
+        TaskPriority.Normal => "priority-normal",
+        _ => "priority-low"
+    };
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+}

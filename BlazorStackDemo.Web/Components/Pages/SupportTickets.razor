@@ -1,0 +1,145 @@
+@page "/tickets"
+@rendermode InteractiveServer
+@using BlazorStackDemo.Core.Entities
+@using BlazorStackDemo.Core.Interfaces
+@inject ISupportTicketOperations SupportTicketOperations
+@inject ILogger<SupportTickets> Logger
+
+<PageTitle>Support tickets</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="workspace-content">
+    <header class="page-heading">
+        <div>
+            <MudText Typo="Typo.overline" Class="eyebrow">DELIVERY · CUSTOMER SUPPORT</MudText>
+            <MudText Typo="Typo.h3" HtmlTag="h1" Class="page-title">Support tickets</MudText>
+            <MudText Typo="Typo.body1" Class="page-subtitle">Track customer requests, ownership and follow-up.</MudText>
+        </div>
+        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Fictional demo data</MudChip>
+    </header>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudPaper Class="dashboard-panel" Elevation="0">
+        <div class="panel-heading ticket-page-toolbar">
+            <div>
+                <MudText Typo="Typo.h5" HtmlTag="h2">All requests <span class="result-count">@_tickets.Count</span></MudText>
+                <MudText Typo="Typo.body2" Class="muted-text">Search by reference, customer or subject.</MudText>
+            </div>
+            <MudTextField T="string"
+                          Label="Search tickets"
+                          Value="_searchTerm"
+                          ValueChanged="SearchChangedAsync"
+                          Immediate="true"
+                          DebounceInterval="250"
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Class="ticket-search" />
+        </div>
+
+        @if (_isLoading)
+        {
+            <div class="loading-state"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><span>Loading tickets…</span></div>
+        }
+        else if (_tickets.Count == 0)
+        {
+            <div class="empty-state">
+                <MudIcon Icon="@Icons.Material.Outlined.SupportAgent" Size="Size.Large" />
+                <MudText Typo="Typo.h6">No tickets found</MudText>
+                <MudText Typo="Typo.body2">Try a different reference, customer or subject.</MudText>
+            </div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data-table ticket-table">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Customer</th>
+                            <th>Subject</th>
+                            <th>Assignee</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ticket in _tickets)
+                        {
+                            <tr>
+                                <td><span class="reference">@ticket.Reference</span></td>
+                                <td>@ticket.CustomerName</td>
+                                <td class="table-primary-text">@ticket.Subject</td>
+                                <td>@ticket.AssignedTo</td>
+                                <td><span class="priority-label @PriorityClass(ticket.Priority)">@ticket.Priority</span></td>
+                                <td><span class="status-pill @StatusClass(ticket.Status)">@ticket.Status</span></td>
+                                <td>@ticket.CreatedAtUtc.ToLocalTime().ToString("dd MMM, HH:mm")</td>
+                                <td class="action-cell">
+                                    <MudButton Href="@($"/tickets/{ticket.Id}")"
+                                               Variant="Variant.Text"
+                                               Color="Color.Primary"
+                                               EndIcon="@Icons.Material.Filled.ArrowForward"
+                                               Size="Size.Small">Details</MudButton>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private List<SupportTicket> _tickets = [];
+    private string _searchTerm = string.Empty;
+    private string? _error;
+    private bool _isLoading;
+
+    protected override Task OnInitializedAsync() => LoadTicketsAsync();
+
+    private async Task SearchChangedAsync(string value)
+    {
+        _searchTerm = value;
+        await LoadTicketsAsync();
+    }
+
+    private async Task LoadTicketsAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _tickets = (await SupportTicketOperations.SearchAsync(_searchTerm)).ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load support ticket results.");
+            _error = "Tickets could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Open" => "status-open",
+        "In progress" => "status-progress",
+        "Resolved" => "status-resolved",
+        _ => "status-neutral"
+    };
+
+    private static string PriorityClass(TicketPriority priority) => priority switch
+    {
+        TicketPriority.High => "priority-high",
+        TicketPriority.Normal => "priority-normal",
+        _ => "priority-low"
+    };
+}

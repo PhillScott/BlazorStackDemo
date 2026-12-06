@@ -1,0 +1,181 @@
+@page "/tickets/{TicketId:int}"
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using BlazorStackDemo.Core.Entities
+@using BlazorStackDemo.Core.Interfaces
+@using Microsoft.AspNetCore.Authorization
+@inject ISupportTicketOperations SupportTicketOperations
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IAuthorizationService AuthorizationService
+@inject NavigationManager NavigationManager
+@inject ILogger<SupportTicketDetails> Logger
+
+<PageTitle>Ticket details</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="hub-shell">
+    <MudButton Href="/tickets" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Class="back-link">Support tickets</MudButton>
+
+    @if (_isLoading)
+    {
+        <div class="loading-state"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><span>Loading ticket…</span></div>
+    }
+    else if (_ticket is null)
+    {
+        <MudAlert Severity="Severity.Warning">That ticket could not be found.</MudAlert>
+    }
+    else
+    {
+        <header class="hub-heading detail-heading">
+            <div>
+                <MudText Typo="Typo.overline" Class="eyebrow">SUPPORT TICKET · @_ticket.Reference</MudText>
+                <MudText Typo="Typo.h3" HtmlTag="h1" Class="page-title">@_ticket.Subject</MudText>
+                <MudText Typo="Typo.body1" Class="page-subtitle">Customer: @_ticket.CustomerName</MudText>
+            </div>
+            <span class="status-pill status-large">@_ticket.Status</span>
+        </header>
+
+        @if (_actionError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_actionError</MudAlert>
+        }
+        @if (_successMessage is not null)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-4">@_successMessage</MudAlert>
+        }
+
+        <div class="detail-grid">
+            <MudPaper Class="panel ticket-summary" Elevation="0">
+                <MudText Typo="Typo.h5" HtmlTag="h2">Request details</MudText>
+                <dl class="detail-list">
+                    <div><dt>Reference</dt><dd>@_ticket.Reference</dd></div>
+                    <div><dt>Priority</dt><dd>@_ticket.Priority</dd></div>
+                    <div><dt>Assigned to</dt><dd>@_ticket.AssignedTo</dd></div>
+                    <div><dt>Created</dt><dd>@_ticket.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</dd></div>
+                </dl>
+                <MudText Typo="Typo.body1" Class="ticket-description">@_ticket.Description</MudText>
+            </MudPaper>
+
+            <MudPaper Class="panel" Elevation="0">
+                <div class="panel-heading compact-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Add a follow-up note</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Keep a record of the support team's next steps.</MudText>
+                    </div>
+                </div>
+                <AuthorizeView Policy="SupportAgentOrSupervisor">
+                    <Authorized Context="agentContext">
+                        <EditForm Model="_form" OnValidSubmit="AddNoteAsync">
+                            <DataAnnotationsValidator />
+                            <div class="note-form">
+                                <MudTextField T="string" Label="Note" @bind-Value="_form.Content" Lines="4" Variant="Variant.Outlined" />
+                                <ValidationMessage For="@(() => _form.Content)" />
+                                <div class="form-actions">
+                                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_isSaving">
+                                        @(_isSaving ? "Saving…" : "Add note")
+                                    </MudButton>
+                                </div>
+                            </div>
+                        </EditForm>
+                    </Authorized>
+                    <NotAuthorized>
+                        <MudAlert Severity="Severity.Info">
+                            <a href="@($"/Account/Login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")">Sign in</a>
+                            as a Support Agent or Supervisor to add a note.
+                        </MudAlert>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </MudPaper>
+        </div>
+
+        <MudPaper Class="panel" Elevation="0">
+            <div class="panel-heading compact-heading">
+                <div>
+                    <MudText Typo="Typo.h5" HtmlTag="h2">Follow-up history</MudText>
+                    <MudText Typo="Typo.body2" Class="muted-text">Notes linked to @_ticket.Reference</MudText>
+                </div>
+                <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined">@_ticket.Notes.Count</MudChip>
+            </div>
+            @if (_ticket.Notes.Count == 0)
+            {
+                <div class="empty-state note-empty">
+                    <MudIcon Icon="@Icons.Material.Outlined.Forum" Size="Size.Large" />
+                    <MudText>No follow-up notes have been added.</MudText>
+                </div>
+            }
+            else
+            {
+                <div class="note-list">
+                    @foreach (var note in _ticket.Notes.OrderByDescending(item => item.CreatedAtUtc))
+                    {
+                        <article class="note-entry">
+                            <MudText Typo="Typo.body1">@note.Content</MudText>
+                            <MudText Typo="Typo.caption" Class="muted-text">Added by @note.AddedBy · @note.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</MudText>
+                        </article>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int TicketId { get; set; }
+
+    private SupportTicket? _ticket;
+    private string? _actionError;
+    private string? _successMessage;
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private NoteForm _form = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _ticket = await SupportTicketOperations.GetByIdAsync(TicketId);
+        _isLoading = false;
+    }
+
+    private async Task AddNoteAsync()
+    {
+        if (_ticket is null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _actionError = null;
+        _successMessage = null;
+        try
+        {
+            var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var user = authenticationState.User;
+            if (!(await AuthorizationService.AuthorizeAsync(user, "SupportAgentOrSupervisor")).Succeeded)
+            {
+                _actionError = "Sign in as a Support Agent or Supervisor before adding a note.";
+                return;
+            }
+
+            var addedBy = user.Identity?.Name ?? "Support Agent";
+            var note = await SupportTicketOperations.AddNoteAsync(_ticket.Id, _form.Content, addedBy);
+            _ticket.Notes.Add(note);
+            _form = new NoteForm();
+            _successMessage = $"Follow-up note added to ticket {_ticket.Reference}.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not add a note to support ticket {TicketId}.", TicketId);
+            _actionError = "The note could not be saved. Please try again.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private sealed class NoteForm
+    {
+        [Required, StringLength(2000, MinimumLength = 5)]
+        public string Content { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,249 @@
+@page "/"
+@rendermode InteractiveServer
+@using BlazorStackDemo.Core.Entities
+@using BlazorStackDemo.Core.Interfaces
+@inject ISupportTicketOperations SupportTicketOperations
+@inject IDevelopmentTaskOperations DevelopmentTaskOperations
+@inject ILogger<Home> Logger
+
+<PageTitle>Engineering overview</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="workspace-content">
+    <header class="page-heading">
+        <div>
+            <MudText Typo="Typo.overline" Class="eyebrow">OVERVIEW · @DateTime.Now.ToString("dddd, dd MMMM yyyy")</MudText>
+            <MudText Typo="Typo.h3" HtmlTag="h1" Class="page-title">Engineering overview</MudText>
+            <MudText Typo="Typo.body1" Class="page-subtitle">A live snapshot of support, delivery and team workload.</MudText>
+        </div>
+        <MudButton Href="/tickets" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.SupportAgent">
+            Open support queue
+        </MudButton>
+    </header>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="loading-state"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><span>Loading workspace metrics…</span></div>
+    }
+    else
+    {
+        <section class="metric-grid" aria-label="Workspace metrics">
+            <article class="metric-card">
+                <div class="metric-card-top">
+                    <span class="metric-icon metric-icon-purple"><MudIcon Icon="@Icons.Material.Filled.SupportAgent" /></span>
+                    <span class="metric-trend trend-neutral">SUPPORT</span>
+                </div>
+                <span class="metric-label">Open tickets</span>
+                <strong class="metric-value">@_openTickets</strong>
+                <span class="metric-caption">@_tickets.Count(ticket => ticket.Status == "In progress") in progress · @_tickets.Count(ticket => ticket.Status == "Open") awaiting a response</span>
+            </article>
+            <article class="metric-card">
+                <div class="metric-card-top">
+                    <span class="metric-icon metric-icon-blue"><MudIcon Icon="@Icons.Material.Filled.Assignment" /></span>
+                    <span class="metric-trend trend-neutral">DELIVERY</span>
+                </div>
+                <span class="metric-label">Active development tasks</span>
+                <strong class="metric-value">@_activeTasks</strong>
+                <span class="metric-caption">@_tasks.Where(task => task.Status != "Done").Sum(task => task.StoryPoints) story points remaining</span>
+            </article>
+            <article class="metric-card">
+                <div class="metric-card-top">
+                    <span class="metric-icon metric-icon-green"><MudIcon Icon="@Icons.Material.Filled.TaskAlt" /></span>
+                    <span class="metric-trend trend-positive">COMPLETED</span>
+                </div>
+                <span class="metric-label">Resolved tickets</span>
+                <strong class="metric-value">@_tickets.Count(ticket => ticket.Status == "Resolved")</strong>
+                <span class="metric-caption">In the current sample queue</span>
+            </article>
+            <article class="metric-card">
+                <div class="metric-card-top">
+                    <span class="metric-icon metric-icon-orange"><MudIcon Icon="@Icons.Material.Filled.PriorityHigh" /></span>
+                    <span class="metric-trend trend-attention">PRIORITY</span>
+                </div>
+                <span class="metric-label">High-priority work</span>
+                <strong class="metric-value">@_tickets.Count(ticket => ticket.Priority == TicketPriority.High && ticket.Status != "Resolved")</strong>
+                <span class="metric-caption">@_tasks.Count(task => (task.Priority == TaskPriority.High || task.Priority == TaskPriority.Urgent) && task.Status != "Done") development tasks also flagged</span>
+            </article>
+        </section>
+
+        <section class="dashboard-grid">
+            <MudPaper Class="dashboard-panel status-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Support ticket status</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Current distribution across the queue</MudText>
+                    </div>
+                    <MudButton Href="/analytics" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.ArrowForward" Size="Size.Small">View analytics</MudButton>
+                </div>
+                <div class="status-overview">
+                    <div class="status-total">
+                        <strong>@_tickets.Count</strong>
+                        <span>Total tickets</span>
+                    </div>
+                    <div class="status-breakdown">
+                        @foreach (var status in TicketStatuses)
+                        {
+                            var count = _tickets.Count(ticket => ticket.Status == status.Name);
+                            <div class="breakdown-row">
+                                <span class="breakdown-label"><i class="legend-dot @status.ColorClass"></i>@status.Name</span>
+                                <div class="breakdown-track" role="progressbar" aria-label="@($"{status.Name} tickets")" aria-valuenow="@count" aria-valuemin="0" aria-valuemax="@Math.Max(_tickets.Count, 1)">
+                                    <span class="breakdown-fill @status.ColorClass" style="@($"width: {Percent(count, _tickets.Count)}%")"></span>
+                                </div>
+                                <strong>@count</strong>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="status-summary">
+                    <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" />
+                    <span>Counts update from the support queue data.</span>
+                </div>
+            </MudPaper>
+
+            <MudPaper Class="dashboard-panel sprint-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Backlog progress</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Development tasks by completion</MudText>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Outlined.Timeline" Color="Color.Primary" />
+                </div>
+                <div class="progress-score">
+                    <div class="progress-ring" style="@($"--progress: {Percent(_completedTasks, _tasks.Count)}%")">
+                        <div class="progress-ring-center">
+                            <strong>@Percent(_completedTasks, _tasks.Count)%</strong>
+                            <span>complete</span>
+                        </div>
+                    </div>
+                    <div class="progress-details">
+                        <strong>@_completedTasks of @_tasks.Count</strong>
+                        <span>tasks completed</span>
+                        <span class="progress-subtext">@_tasks.Sum(task => task.StoryPoints) total story points</span>
+                    </div>
+                </div>
+                <MudButton Href="/backlog" Variant="Variant.Outlined" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward" Class="panel-action">View development backlog</MudButton>
+            </MudPaper>
+        </section>
+
+        <section class="dashboard-grid lower-dashboard-grid">
+            <MudPaper Class="dashboard-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Recent support tickets</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Latest requests that need team attention</MudText>
+                    </div>
+                    <MudButton Href="/tickets" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.ArrowForward" Size="Size.Small">All tickets</MudButton>
+                </div>
+                @if (_tickets.Count == 0)
+                {
+                    <div class="empty-state"><MudText>No support tickets yet.</MudText></div>
+                }
+                else
+                {
+                    <div class="recent-list">
+                        @foreach (var ticket in _tickets.Take(4))
+                        {
+                            <a class="recent-item" href="@($"/tickets/{ticket.Id}")">
+                                <span class="recent-avatar">@Initials(ticket.CustomerName)</span>
+                                <span class="recent-main">
+                                    <strong>@ticket.Subject</strong>
+                                    <small>@ticket.Reference · @ticket.CustomerName</small>
+                                </span>
+                                <span class="status-pill @StatusClass(ticket.Status)">@ticket.Status</span>
+                            </a>
+                        }
+                    </div>
+                }
+            </MudPaper>
+
+            <MudPaper Class="dashboard-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Up next</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Priority items in the development backlog</MudText>
+                    </div>
+                    <MudButton Href="/backlog" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.ArrowForward" Size="Size.Small">Backlog</MudButton>
+                </div>
+                @if (_tasks.Count == 0)
+                {
+                    <div class="empty-state"><MudText>No development tasks yet.</MudText></div>
+                }
+                else
+                {
+                    <div class="up-next-list">
+                        @foreach (var task in _tasks.Where(task => task.Status != "Done").Take(4))
+                        {
+                            <div class="up-next-item">
+                                <span class="task-priority-dot @PriorityClass(task.Priority)"></span>
+                                <span class="task-key">@task.Key</span>
+                                <span class="task-title">@task.Title</span>
+                                <span class="task-points">@task.StoryPoints pts</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </MudPaper>
+        </section>
+    }
+</MudContainer>
+
+@code {
+    private static readonly (string Name, string ColorClass)[] TicketStatuses =
+    [
+        ("Open", "color-open"),
+        ("In progress", "color-progress"),
+        ("Resolved", "color-resolved")
+    ];
+
+    private List<SupportTicket> _tickets = [];
+    private List<DevelopmentTask> _tasks = [];
+    private bool _isLoading = true;
+    private string? _error;
+
+    private int _openTickets => _tickets.Count(ticket => ticket.Status != "Resolved");
+    private int _activeTasks => _tasks.Count(task => task.Status != "Done");
+    private int _completedTasks => _tasks.Count(task => task.Status == "Done");
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tickets = (await SupportTicketOperations.SearchAsync(null)).ToList();
+            _tasks = (await DevelopmentTaskOperations.GetBacklogAsync()).ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load engineering overview data.");
+            _error = "Workspace metrics could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static int Percent(int value, int total) => total == 0 ? 0 : (int)Math.Round(value * 100d / total);
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Open" => "status-open",
+        "In progress" => "status-progress",
+        "Resolved" => "status-resolved",
+        _ => "status-neutral"
+    };
+
+    private static string PriorityClass(TaskPriority priority) => priority switch
+    {
+        TaskPriority.Urgent => "priority-urgent",
+        TaskPriority.High => "priority-high",
+        TaskPriority.Normal => "priority-normal",
+        _ => "priority-low"
+    };
+
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+}

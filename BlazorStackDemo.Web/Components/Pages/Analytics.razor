@@ -1,0 +1,195 @@
+@page "/analytics"
+@rendermode InteractiveServer
+@using BlazorStackDemo.Core.Entities
+@using BlazorStackDemo.Core.Interfaces
+@inject ISupportTicketOperations SupportTicketOperations
+@inject IDevelopmentTaskOperations DevelopmentTaskOperations
+@inject ILogger<Analytics> Logger
+
+<PageTitle>Engineering analytics</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="workspace-content">
+    <header class="page-heading">
+        <div>
+            <MudText Typo="Typo.overline" Class="eyebrow">INSIGHTS · TEAM REPORTING</MudText>
+            <MudText Typo="Typo.h3" HtmlTag="h1" Class="page-title">Engineering analytics</MudText>
+            <MudText Typo="Typo.body1" Class="page-subtitle">A roll-up of the current support queue and development backlog.</MudText>
+        </div>
+        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Live demo snapshot</MudChip>
+    </header>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="loading-state"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><span>Calculating report…</span></div>
+    }
+    else
+    {
+        <section class="analytics-metrics" aria-label="Key analytics">
+            <article class="analytics-metric">
+                <span class="analytics-metric-label">Ticket resolution</span>
+                <strong>@Percent(_tickets.Count(ticket => ticket.Status == "Resolved"), _tickets.Count)%</strong>
+                <span>@_tickets.Count(ticket => ticket.Status == "Resolved") of @_tickets.Count tickets resolved</span>
+            </article>
+            <article class="analytics-metric">
+                <span class="analytics-metric-label">Backlog completion</span>
+                <strong>@Percent(_tasks.Count(task => task.Status == "Done"), _tasks.Count)%</strong>
+                <span>@_tasks.Count(task => task.Status == "Done") of @_tasks.Count tasks completed</span>
+            </article>
+            <article class="analytics-metric">
+                <span class="analytics-metric-label">Open workload</span>
+                <strong>@_tickets.Count(ticket => ticket.Status != "Resolved")</strong>
+                <span>support tickets awaiting resolution</span>
+            </article>
+            <article class="analytics-metric">
+                <span class="analytics-metric-label">Unfinished estimate</span>
+                <strong>@_tasks.Where(task => task.Status != "Done").Sum(task => task.StoryPoints) <small>pts</small></strong>
+                <span>story points across active tasks</span>
+            </article>
+        </section>
+
+        <section class="analytics-grid">
+            <MudPaper Class="dashboard-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Support queue health</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Ticket mix by current status</MudText>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Outlined.SupportAgent" Color="Color.Primary" />
+                </div>
+                <div class="analytics-bars">
+                    @foreach (var status in TicketStatuses)
+                    {
+                        var count = _tickets.Count(ticket => ticket.Status == status.Name);
+                        <div class="analytics-bar-row">
+                            <span>@status.Name</span>
+                            <div class="analytics-bar-track" role="progressbar" aria-label="@($"{status.Name} tickets")" aria-valuenow="@count" aria-valuemin="0" aria-valuemax="@Math.Max(_tickets.Count, 1)">
+                                <span class="analytics-bar-fill @status.ColorClass" style="@($"width: {Percent(count, _tickets.Count)}%")"></span>
+                            </div>
+                            <strong>@count</strong>
+                        </div>
+                    }
+                </div>
+                <div class="chart-footnote">@_tickets.Count tickets across all statuses</div>
+            </MudPaper>
+
+            <MudPaper Class="dashboard-panel" Elevation="0">
+                <div class="panel-heading">
+                    <div>
+                        <MudText Typo="Typo.h5" HtmlTag="h2">Task priority mix</MudText>
+                        <MudText Typo="Typo.body2" Class="muted-text">Work remaining by priority level</MudText>
+                    </div>
+                    <MudIcon Icon="@Icons.Material.Outlined.Flag" Color="Color.Primary" />
+                </div>
+                <div class="analytics-bars">
+                    @foreach (var priority in TaskPriorities)
+                    {
+                        var count = _tasks.Count(task => task.Priority == priority.Priority && task.Status != "Done");
+                        <div class="analytics-bar-row">
+                            <span>@priority.Name</span>
+                            <div class="analytics-bar-track" role="progressbar" aria-label="@($"{priority.Name} tasks")" aria-valuenow="@count" aria-valuemin="0" aria-valuemax="@Math.Max(_tasks.Count, 1)">
+                                <span class="analytics-bar-fill @priority.ColorClass" style="@($"width: {Percent(count, _tasks.Count)}%")"></span>
+                            </div>
+                            <strong>@count</strong>
+                        </div>
+                    }
+                </div>
+                <div class="chart-footnote">@_tasks.Where(task => task.Status != "Done").Sum(task => task.StoryPoints) story points still in progress</div>
+            </MudPaper>
+        </section>
+
+        <MudPaper Class="dashboard-panel project-report-panel" Elevation="0">
+            <div class="panel-heading">
+                <div>
+                    <MudText Typo="Typo.h5" HtmlTag="h2">Project workload</MudText>
+                    <MudText Typo="Typo.body2" Class="muted-text">Task status and estimate grouped by project</MudText>
+                </div>
+                <MudButton Href="/backlog" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.ArrowForward" Size="Size.Small">View backlog</MudButton>
+            </div>
+            @if (_tasks.Count == 0)
+            {
+                <div class="empty-state"><MudText>No project data is available yet.</MudText></div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table project-report-table">
+                        <thead>
+                            <tr>
+                                <th>Project</th>
+                                <th>Tasks</th>
+                                <th>Completed</th>
+                                <th>Progress</th>
+                                <th>Remaining points</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var project in _tasks.GroupBy(task => task.Project).OrderBy(group => group.Key))
+                            {
+                                var projectTasks = project.ToList();
+                                var completed = projectTasks.Count(task => task.Status == "Done");
+                                <tr>
+                                    <td class="table-primary-text">@project.Key</td>
+                                    <td>@projectTasks.Count</td>
+                                    <td>@completed / @projectTasks.Count</td>
+                                    <td>
+                                        <div class="project-progress" role="progressbar" aria-label="@($"{project.Key} completion")" aria-valuenow="@Percent(completed, projectTasks.Count)" aria-valuemin="0" aria-valuemax="100">
+                                            <span style="@($"width: {Percent(completed, projectTasks.Count)}%")"></span>
+                                        </div>
+                                    </td>
+                                    <td>@projectTasks.Where(task => task.Status != "Done").Sum(task => task.StoryPoints) pts</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private static readonly (string Name, string ColorClass)[] TicketStatuses =
+    [
+        ("Open", "color-open"),
+        ("In progress", "color-progress"),
+        ("Resolved", "color-resolved")
+    ];
+
+    private static readonly (string Name, TaskPriority Priority, string ColorClass)[] TaskPriorities =
+    [
+        ("Urgent", TaskPriority.Urgent, "priority-urgent"),
+        ("High", TaskPriority.High, "priority-high"),
+        ("Normal", TaskPriority.Normal, "priority-normal"),
+        ("Low", TaskPriority.Low, "priority-low")
+    ];
+
+    private List<SupportTicket> _tickets = [];
+    private List<DevelopmentTask> _tasks = [];
+    private bool _isLoading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tickets = (await SupportTicketOperations.SearchAsync(null)).ToList();
+            _tasks = (await DevelopmentTaskOperations.GetBacklogAsync()).ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load engineering analytics.");
+            _error = "Analytics could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static int Percent(int value, int total) => total == 0 ? 0 : (int)Math.Round(value * 100d / total);
+}
