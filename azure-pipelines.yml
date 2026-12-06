@@ -10,10 +10,10 @@ pr:
 
 variables:
   # Create an Azure Resource Manager service connection using workload identity federation.
-  azureServiceConnection: 'REPLACE-WITH-AZURE-DEVOPS-SERVICE-CONNECTION'
-  appServiceName: 'blazor-stack-demo-REPLACE-WITH-UNIQUE-SUFFIX'
+  azureServiceConnection: 'Azure-BlazorStackDemo-Conn'
+  appServiceName: 'blazordemo'
   resourceGroupName: 'rg-blazor-stack-demo'
-  location: 'uksouth'
+  location: 'ukwest'
 
 stages:
   - stage: BuildTestPublish
