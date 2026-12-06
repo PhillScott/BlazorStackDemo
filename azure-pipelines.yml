@@ -103,22 +103,6 @@ stages:
             artifact: webapp
             displayName: Download deployment artifact
 
-          - task: AzureCLI@2
-            displayName: Provision App Service infrastructure
-            inputs:
-              azureSubscription: $(azureServiceConnection)
-              scriptType: bash
-              scriptLocation: inlineScript
-              inlineScript: |
-                set -euo pipefail
-                az deployment group create \
-                  --resource-group "$(resourceGroupName)" \
-                  --template-file infra/main.bicep \
-                  --parameters \
-                    appServiceName="$(appServiceName)" \
-                    location="$(location)" \
-                  --output none
-
           - task: AzureWebApp@1
             displayName: Deploy to App Service
             inputs:
