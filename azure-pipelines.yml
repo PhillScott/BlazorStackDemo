@@ -12,7 +12,7 @@ variables:
   # Create an Azure Resource Manager service connection using workload identity federation.
   azureServiceConnection: 'Azure-BlazorStackDemo-Conn'
   appServiceName: 'blazordemo'
-  resourceGroupName: 'rg-blazor-stack-demo'
+  resourceGroupName: 'blazordemo_group'
   location: 'ukwest'
 
 stages:
