@@ -9,11 +9,10 @@ pr:
       - main
 
 variables:
-  # Create an Azure Resource Manager service connection using workload identity federation.
+  # Create an Azure Resource Manager service connection with access to the existing app.
   azureServiceConnection: 'REPLACE-WITH-AZURE-DEVOPS-SERVICE-CONNECTION'
-  appServiceName: 'blazor-stack-demo-REPLACE-WITH-UNIQUE-SUFFIX'
-  resourceGroupName: 'rg-blazor-stack-demo'
-  location: 'uksouth'
+  appServiceName: 'blazerdemo'
+  resourceGroupName: 'blazerdemo_group'
 
 stages:
   - stage: BuildTestPublish
@@ -90,7 +89,7 @@ stages:
             displayName: Publish deployment artifact
 
   - stage: Deploy
-    displayName: Provision and deploy to Azure App Service
+    displayName: Configure and deploy to Azure App Service
     dependsOn: BuildTestPublish
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
@@ -104,19 +103,22 @@ stages:
             displayName: Download deployment artifact
 
           - task: AzureCLI@2
-            displayName: Provision App Service infrastructure
+            displayName: Configure existing App Service
             inputs:
               azureSubscription: $(azureServiceConnection)
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
                 set -euo pipefail
-                az deployment group create \
+                az webapp config appsettings set \
                   --resource-group "$(resourceGroupName)" \
-                  --template-file infra/main.bicep \
-                  --parameters \
-                    appServiceName="$(appServiceName)" \
-                    location="$(location)" \
+                  --name "$(appServiceName)" \
+                  --settings \
+                    ASPNETCORE_ENVIRONMENT=Production \
+                    WEBSITE_RUN_FROM_PACKAGE=1 \
+                    WEBSITES_ENABLE_APP_SERVICE_STORAGE=true \
+                    Identity__RequireConfirmedAccount=false \
+                    "ConnectionStrings__DefaultConnection=Data Source=/home/data/blazor-stack-demo.db;Cache=Shared" \
                   --output none
 
           - task: AzureWebApp@1
@@ -127,3 +129,22 @@ stages:
               appName: $(appServiceName)
               package: $(Pipeline.Workspace)/webapp/Hub.zip
               runtimeStack: DOTNETCORE|10.0
+
+          - task: AzureCLI@2
+            displayName: Verify deployed app health
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                appHost="$(az webapp show \
+                  --resource-group "$(resourceGroupName)" \
+                  --name "$(appServiceName)" \
+                  --query defaultHostName \
+                  --output tsv)"
+                curl --fail --silent --show-error \
+                  --retry 18 \
+                  --retry-delay 10 \
+                  --retry-connrefused \
+                  "https://${appHost}/health"
