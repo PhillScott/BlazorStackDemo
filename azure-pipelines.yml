@@ -68,6 +68,7 @@ stages:
               command: publish
               publishWebProjects: false
               projects: BlazorStackDemo.Web/BlazorStackDemo.Web.csproj
+              modifyOutputPath: false
               arguments: >-
                 --configuration Release
                 --no-build
@@ -92,6 +93,8 @@ stages:
               for expected in BlazorStackDemo.Web.dll BlazorStackDemo.Web.runtimeconfig.json; do
                 if ! grep -Fx "$expected" "$contents" > /dev/null; then
                   echo "Deployment package is missing $expected at its root."
+                  echo "Archive entries:"
+                  sed -n '1,40p' "$contents"
                   exit 1
                 fi
               done
