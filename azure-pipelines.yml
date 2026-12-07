@@ -73,6 +73,7 @@ stages:
                 --configuration Release
                 --no-build
                 --no-restore
+                -p:UseAppHost=false
                 --output $(Build.ArtifactStagingDirectory)/publish
               zipAfterPublish: false
 
