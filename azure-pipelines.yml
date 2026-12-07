@@ -13,7 +13,6 @@ variables:
   azureServiceConnection: 'Azure-BlazorStackDemo-Conn'
   appServiceName: 'blazordemo'
   resourceGroupName: 'blazordemo_group'
-  location: 'ukwest'
 
 stages:
   - stage: BuildTestPublish
@@ -102,6 +101,25 @@ stages:
           - download: current
             artifact: webapp
             displayName: Download deployment artifact
+
+          - task: AzureCLI@2
+            displayName: Configure existing App Service
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az webapp config appsettings set \
+                  --resource-group "$(resourceGroupName)" \
+                  --name "$(appServiceName)" \
+                  --settings \
+                    ASPNETCORE_ENVIRONMENT=Production \
+                    WEBSITE_RUN_FROM_PACKAGE=1 \
+                    WEBSITES_ENABLE_APP_SERVICE_STORAGE=true \
+                    Identity__RequireConfirmedAccount=false \
+                    "ConnectionStrings__DefaultConnection=Data Source=/home/data/blazor-stack-demo.db;Cache=Shared" \
+                  --output none
 
           - task: AzureWebApp@1
             displayName: Deploy to App Service
