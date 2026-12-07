@@ -84,6 +84,19 @@ stages:
               archiveFile: $(Build.ArtifactStagingDirectory)/Hub.zip
               replaceExistingArchive: true
 
+          - script: |
+              set -euo pipefail
+              zip="$(Build.ArtifactStagingDirectory)/Hub.zip"
+              contents="$(Agent.TempDirectory)/Hub-zip-contents.txt"
+              unzip -Z1 "$zip" > "$contents"
+              for expected in BlazorStackDemo.Web.dll BlazorStackDemo.Web.runtimeconfig.json; do
+                if ! grep -Fx "$expected" "$contents" > /dev/null; then
+                  echo "Deployment package is missing $expected at its root."
+                  exit 1
+                fi
+              done
+            displayName: Verify deployment package contents
+
           - publish: $(Build.ArtifactStagingDirectory)/Hub.zip
             artifact: webapp
             displayName: Publish deployment artifact
@@ -110,12 +123,16 @@ stages:
               scriptLocation: inlineScript
               inlineScript: |
                 set -euo pipefail
+                az webapp config appsettings delete \
+                  --resource-group "$(resourceGroupName)" \
+                  --name "$(appServiceName)" \
+                  --setting-names WEBSITE_RUN_FROM_PACKAGE \
+                  --output none
                 az webapp config appsettings set \
                   --resource-group "$(resourceGroupName)" \
                   --name "$(appServiceName)" \
                   --settings \
                     ASPNETCORE_ENVIRONMENT=Production \
-                    WEBSITE_RUN_FROM_PACKAGE=1 \
                     WEBSITES_ENABLE_APP_SERVICE_STORAGE=true \
                     Identity__RequireConfirmedAccount=false \
                     "ConnectionStrings__DefaultConnection=Data Source=/home/data/blazor-stack-demo.db;Cache=Shared" \
